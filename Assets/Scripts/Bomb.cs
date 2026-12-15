@@ -130,15 +130,29 @@ public class Bomb : MonoBehaviour
                 continue;
             }
 
-            Vector2 direction = (
-                targetRb.worldCenterOfMass -
-                (Vector2)transform.position
-            ).normalized;
+            // Calculate explosion direction
+            Vector2 direction = targetRB.worldCenterOfMass -
+                (Vector2)transform.position;
 
-            targetRb.AddForce(
-                direction * explosionForce,
-                ForceMode2D.Impulse
-            );
+            if (direction.sqrMagnitude < 0.0001f)
+            {
+                direction = Vector2.up;
+            }
+
+            Vector2 impulse = direction.normalized * explosionForce;
+
+            // Check whether this Rigidbody2D belongs to the player
+            PlayerController player = targetRB.GetComponent<PlayerController>();
+
+            if (player != null)
+            {
+                player.ReceiveExplosion(transform.position, impulse);
+            }
+            else
+            {
+                // Ordinary physics objects still receive an impulse
+                targetRB.AddForce(impulse, ForceMode2D.Impulse);
+            }
         }
 
         Destroy(gameObject);

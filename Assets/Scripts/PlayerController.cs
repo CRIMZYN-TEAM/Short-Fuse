@@ -20,6 +20,9 @@ public class PlayerController : MonoBehaviour
 
     private Rigidbody2D rb;
 
+    // RAGDOLL
+    [SerializeField] private ShortstuffRagdoll ragdollPrefab;
+
 
     // PLAYER INPUT
 
@@ -61,6 +64,7 @@ public class PlayerController : MonoBehaviour
     private void Awake()
     {
         rb = GetComponent<Rigidbody2D>();
+        characterSprite = GetComponentInChildren<SpriteRenderer>();
 
         currentBombs = maxBombs;
     }
@@ -214,6 +218,21 @@ public class PlayerController : MonoBehaviour
     private void UpdateBombUI()
     {
         bombCounterText.text = "BOMBS: " + currentBombs;
+    }
+
+    private void SpawnTestRagdoll()
+    {
+        ShortstuffRagdoll ragdoll = Instantiate(
+            ragdollPrefab,
+            transform.position,
+            Quaternion.identity
+        );
+
+        ragdoll.Activate(
+            rb.linearVelocity,
+            new Vector2(5f, 10f),
+            transform.position + Vector3.left
+        );
     }
 
 
