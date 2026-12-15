@@ -35,6 +35,7 @@ public class PlayerController : MonoBehaviour
     private bool grounded;
     private bool stunned;
     private ShortstuffRagdoll activeRagdoll;
+    private Coroutine recoveryRoutine;
 
     public int FacingDirection { get; private set; } = 1;
 
@@ -363,7 +364,7 @@ public class PlayerController : MonoBehaviour
         moveInput = 0f;
         jumpRequested = false;
 
-        StartCoroutine(RecoverWhenReady());
+        recoveryRoutine = StartCoroutine(RecoverWhenReady());
     }
 
     // RAGDOLL RECOVERY
@@ -455,7 +456,7 @@ public class PlayerController : MonoBehaviour
         currentSpeed = 0f;
         moveInput = 0f;
         jumpRequested = false;
-
+        recoveryRoutine = null;
         stunned = false;
     }
 
@@ -470,5 +471,65 @@ public class PlayerController : MonoBehaviour
             groundCheck.position,
             groundCheckRadius
         );
+    }
+
+    public void Respawn(Vector2 position)
+    {
+        // Stop ragdoll recovery.
+        if (recoveryRoutine != null)
+        {
+            StopCoroutine(recoveryRoutine);
+        }
+
+        recoveryRoutine = null;
+
+        // Remove the ragdoll.
+        if (activeRagdoll != null)
+        {
+            activeRagdoll.gameObject.SetActive(false);
+            Destroy(activeRagdoll.gameObject);
+        }
+
+        activeRagdoll = null;
+
+        // Remove the active bomb.
+        if (activeBomb != null)
+        {
+            activeBomb.Exploded -= OnBombExploded;
+            activeBomb.gameObject.SetActive(false);
+            Destroy(activeBomb.gameObject);
+        }
+
+        activeBomb = null;
+
+        // Reset movement.
+        moveInput = 0f;
+        currentSpeed = 0f;
+        jumpRequested = false;
+        grounded = false;
+        stunned = false;
+
+        // Reset position and physics.
+        rb.simulated = false;
+
+        transform.position = new Vector3(
+            position.x, position.y, transform.position.z);
+
+        rb.simulated = true;
+        rb.linearVelocity = Vector2.zero;
+        rb.angularVelocity = 0f;
+
+        // Restore the player.
+        foreach (Collider2D col in playerColliders)
+        {
+            col.enabled = true;
+        }
+
+        if (characterSprite != null)
+        {
+            characterSprite.enabled = true;
+        }
+
+        RefillBombs();
     }
 }
