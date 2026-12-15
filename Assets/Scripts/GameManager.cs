@@ -1,5 +1,6 @@
 using System.Collections;
 using UnityEngine;
+using System.Collections.Generic;
 
 public class GameManager : MonoBehaviour
 {
@@ -8,6 +9,12 @@ public class GameManager : MonoBehaviour
     [SerializeField] private PlayerController player;
     [SerializeField] private ScreenManager screenManager;
     [SerializeField] private Transform respawnPoint;
+    [SerializeField] private Checkpoint lastCheckpoint;
+
+    [Header("Enemy Buses")]
+    [SerializeField] private List<GameObject> activeEnemies = new List<GameObject>();
+    [SerializeField] private List<GameObject> pendingEnemies = new List<GameObject>();
+    [SerializeField] private List<GameObject> confirmedEnemies = new List<GameObject>();
 
     private ScreenBounds respawnScreen;
 
@@ -35,9 +42,57 @@ public class GameManager : MonoBehaviour
         StartCoroutine(RespawnRoutine());
     }
 
+    public void RegisterEnemy(GameObject enemy)
+    {
+        activeEnemies.Add(enemy);
+    }
+
+    public void EnemyDefeated(GameObject enemy)
+    {
+        if (activeEnemies.Remove(enemy))
+        {
+            pendingEnemies.Add(enemy);
+            enemy.SetActive(false);
+        }
+    }
+
+    private void RestoreEnemies()
+    {
+        foreach (GameObject enemy in pendingEnemies)
+        {
+            enemy.SetActive(true);
+        }
+
+        // Move pending to active and clear.
+        activeEnemies.AddRange(pendingEnemies);
+        pendingEnemies.Clear();
+    }
+
+
+    public void ReachCheckpoint(Checkpoint checkpoint)
+    {
+        if (checkpoint == lastCheckpoint)
+        {
+            return;
+        }
+
+        lastCheckpoint = checkpoint;
+
+        Debug.Log("Checkpoint was reached: " + checkpoint);
+
+        respawnPoint = checkpoint.transform;
+        respawnScreen = screenManager.CurrentScreen;
+
+        // Move pending to confirmed and clear.
+        confirmedEnemies.AddRange(pendingEnemies);
+        pendingEnemies.Clear();
+    }
+
     private IEnumerator RespawnRoutine()
     {
         yield return null;
+
+        RestoreEnemies();
 
         Vector2 position = respawnPoint.position;
 
