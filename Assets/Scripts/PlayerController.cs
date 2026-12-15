@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
+using TMPro;
 
 public class PlayerController : MonoBehaviour
 {
@@ -12,8 +13,23 @@ public class PlayerController : MonoBehaviour
     [SerializeField] private InputActionReference bombAction;
     [SerializeField] private GameObject bombPrefab;
     [SerializeField] private Transform bombSpawnPoint;
+    [SerializeField] private TMP_Text bombCounterText;
 
     private Rigidbody2D rb;
+
+    // BOMB INVENTORY
+
+    [Range(1, 10)]
+    [SerializeField] private int maxBombs = 3;
+
+    private int currentBombs;
+
+    // USER INTERFACE
+
+    private void UpdateBombUI()
+    {
+        bombCounterText.text = "BOMBS: " + currentBombs;
+    }
 
 
     // PLAYER INPUT
@@ -48,6 +64,12 @@ public class PlayerController : MonoBehaviour
     private void Awake()
     {
         rb = GetComponent<Rigidbody2D>();
+        currentBombs = maxBombs;
+    }
+
+    private void Start()
+    {
+        UpdateBombUI();
     }
 
     private void OnEnable()
@@ -162,11 +184,20 @@ public class PlayerController : MonoBehaviour
 
     private void PlaceBomb()
     {
+        if (currentBombs <= 0)
+        {
+            return;
+        }
+
         Instantiate(
             bombPrefab,
             bombSpawnPoint.position,
             Quaternion.identity
         );
+
+        currentBombs--;
+
+        UpdateBombUI();
     }
 
 
