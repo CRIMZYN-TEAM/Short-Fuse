@@ -9,6 +9,9 @@ public class PlayerController : MonoBehaviour
     [SerializeField] private InputActionReference jumpAction;
     [SerializeField] private Transform groundCheck;
     [SerializeField] private LayerMask groundLayer;
+    [SerializeField] private InputActionReference bombAction;
+    [SerializeField] private GameObject bombPrefab;
+    [SerializeField] private Transform bombSpawnPoint;
 
     private Rigidbody2D rb;
 
@@ -51,16 +54,20 @@ public class PlayerController : MonoBehaviour
     {
         moveAction.action.Enable();
         jumpAction.action.Enable();
+        bombAction.action.Enable();
 
         jumpAction.action.performed += OnJump;
+        bombAction.action.performed += OnBomb;
     }
 
     private void OnDisable()
     {
         jumpAction.action.performed -= OnJump;
+        bombAction.action.performed -= OnBomb;
 
         moveAction.action.Disable();
         jumpAction.action.Disable();
+        bombAction.action.Disable();
     }
 
 
@@ -74,6 +81,11 @@ public class PlayerController : MonoBehaviour
     private void OnJump(InputAction.CallbackContext context)
     {
         jumpRequested = true;
+    }
+
+    private void OnBomb(InputAction.CallbackContext context)
+    {
+        PlaceBomb();
     }
 
 
@@ -135,7 +147,7 @@ public class PlayerController : MonoBehaviour
 
     private void HandleJump()
     {
-        if (jumpRequested && grounded)
+        if (jumpRequested)
         {
             rb.AddForce(
                 Vector2.up * jumpForce,
@@ -144,6 +156,17 @@ public class PlayerController : MonoBehaviour
         }
 
         jumpRequested = false;
+    }
+
+    // BOMBS
+
+    private void PlaceBomb()
+    {
+        Instantiate(
+            bombPrefab,
+            bombSpawnPoint.position,
+            Quaternion.identity
+        );
     }
 
 
