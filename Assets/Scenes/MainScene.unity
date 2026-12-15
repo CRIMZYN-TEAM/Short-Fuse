@@ -652,20 +652,20 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   moveAction: {fileID: -1680190386980627800, guid: 2bcd2660ca9b64942af0de543d8d7100, type: 3}
   jumpAction: {fileID: -2099379676528639254, guid: 2bcd2660ca9b64942af0de543d8d7100, type: 3}
+  bombAction: {fileID: -6832667961837816768, guid: f0f98e3e93df3464296e8d6b1e162c04, type: 3}
   groundCheck: {fileID: 552681908}
   groundLayer:
     serializedVersion: 2
     m_Bits: 8
-  bombAction: {fileID: -6832667961837816768, guid: f0f98e3e93df3464296e8d6b1e162c04, type: 3}
   bombPrefab: {fileID: 2453737212682701810, guid: f1ab9ebef0c445847abb148e8efd75ec, type: 3}
   bombSpawnPoint: {fileID: 233614751}
   bombCounterText: {fileID: 847677254}
-  maxBombs: 3
   moveSpeed: 6
   acceleration: 40
   jumpForce: 10
   airControl: 0.3
   groundCheckRadius: 0.15
+  maxBombs: 3
 --- !u!61 &1503306318
 BoxCollider2D:
   m_ObjectHideFlags: 0

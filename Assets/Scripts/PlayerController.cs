@@ -8,28 +8,17 @@ public class PlayerController : MonoBehaviour
 
     [SerializeField] private InputActionReference moveAction;
     [SerializeField] private InputActionReference jumpAction;
+    [SerializeField] private InputActionReference bombAction;
+
     [SerializeField] private Transform groundCheck;
     [SerializeField] private LayerMask groundLayer;
-    [SerializeField] private InputActionReference bombAction;
+
     [SerializeField] private GameObject bombPrefab;
     [SerializeField] private Transform bombSpawnPoint;
+
     [SerializeField] private TMP_Text bombCounterText;
 
     private Rigidbody2D rb;
-
-    // BOMB INVENTORY
-
-    [Range(1, 10)]
-    [SerializeField] private int maxBombs = 3;
-
-    private int currentBombs;
-
-    // USER INTERFACE
-
-    private void UpdateBombUI()
-    {
-        bombCounterText.text = "BOMBS: " + currentBombs;
-    }
 
 
     // PLAYER INPUT
@@ -59,11 +48,20 @@ public class PlayerController : MonoBehaviour
     private float currentSpeed;
 
 
+    // BOMB INVENTORY
+
+    [Range(1, 10)]
+    [SerializeField] private int maxBombs = 3;
+
+    private int currentBombs;
+
+
     // SETUP
 
     private void Awake()
     {
         rb = GetComponent<Rigidbody2D>();
+
         currentBombs = maxBombs;
     }
 
@@ -146,7 +144,6 @@ public class PlayerController : MonoBehaviour
     private void HandleAcceleration()
     {
         float targetSpeed = moveInput * moveSpeed;
-
         float currentAcceleration = CalculateAcceleration();
 
         currentSpeed = Mathf.MoveTowards(
@@ -180,6 +177,7 @@ public class PlayerController : MonoBehaviour
         jumpRequested = false;
     }
 
+
     // BOMBS
 
     private void PlaceBomb()
@@ -198,6 +196,24 @@ public class PlayerController : MonoBehaviour
         currentBombs--;
 
         UpdateBombUI();
+    }
+
+
+    // BOMB INVENTORY
+
+    public void RefillBombs()
+    {
+        currentBombs = maxBombs;
+
+        UpdateBombUI();
+    }
+
+
+    // USER INTERFACE
+
+    private void UpdateBombUI()
+    {
+        bombCounterText.text = "BOMBS: " + currentBombs;
     }
 
 
