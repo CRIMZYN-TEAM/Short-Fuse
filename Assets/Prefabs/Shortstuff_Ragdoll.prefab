@@ -379,12 +379,13 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 27616844ff0768b489e8438d422cfb9c, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  torso: {fileID: 0}
+  torso: {fileID: 7631315470267806080}
   bodyParts:
   - {fileID: 7847487012026811684}
   - {fileID: 7631315470267806080}
   - {fileID: 7991113217397447780}
   - {fileID: 6345689703219505652}
+  blastSpin: 250
 --- !u!1 &4932612327333465272
 GameObject:
   m_ObjectHideFlags: 0

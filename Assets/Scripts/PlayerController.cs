@@ -1,38 +1,50 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
+using System.Collections;
 using TMPro;
 
 public class PlayerController : MonoBehaviour
 {
-    // REFERENCES
-
+    // INPUT REFERENCES
     [SerializeField] private InputActionReference moveAction;
     [SerializeField] private InputActionReference jumpAction;
     [SerializeField] private InputActionReference bombAction;
+    [SerializeField] private InputActionReference detonateAction;
 
+    // PLAYER REFERENCES
+    [SerializeField] private ShortstuffRagdoll ragdollPrefab;
     [SerializeField] private Transform groundCheck;
     [SerializeField] private LayerMask groundLayer;
-
     [SerializeField] private GameObject bombPrefab;
     [SerializeField] private Transform bombSpawnPoint;
-
     [SerializeField] private TMP_Text bombCounterText;
 
+    // CHARACTER ARTWORK
+    [SerializeField] private SpriteRenderer characterSprite;
+    [SerializeField] private bool spriteFacesRight = true;
+
+    // PHYSICS
     private Rigidbody2D rb;
+    private Vector2 standingColliderSize;
+    private Vector2 standingColliderOffset;
+    private Collider2D[] playerColliders;
 
-    // RAGDOLL
-    [SerializeField] private ShortstuffRagdoll ragdollPrefab;
-
-
-    // PLAYER INPUT
-
+    // PLAYER STATE
     private float moveInput;
     private bool jumpRequested;
     private bool grounded;
+    private bool stunned;
+    private ShortstuffRagdoll activeRagdoll;
 
+    public int FacingDirection { get; private set; } = 1;
+
+    // STUN SETTINGS
+    [SerializeField] private float minimumStunTime = 1.5f;
+    [SerializeField] private float maximumStunTime = 4f;
+    [SerializeField] private float recoveryCheckRadius = 0.22f;
+    [SerializeField] private float recoveryHeight = 0.15f;
 
     // MOVEMENT SETTINGS
-
     [Range(1f, 12f)]
     [SerializeField] private float moveSpeed = 6f;
 
@@ -50,30 +62,50 @@ public class PlayerController : MonoBehaviour
 
     private float currentSpeed;
 
-
-    // BOMB INVENTORY
-
+    // BOMB SETTINGS
     [Range(1, 10)]
     [SerializeField] private int maxBombs = 3;
 
-    private int currentBombs;
+    [SerializeField] private float throwForce = 9f;
 
+    [Range(0f, 90f)]
+    [SerializeField] private float throwAngle = 40f;
+
+    [SerializeField] private float throwSpin = 360f;
+
+    private int currentBombs;
+    private Bomb activeBomb;
 
     // SETUP
-
     private void Awake()
     {
         rb = GetComponent<Rigidbody2D>();
-        characterSprite = GetComponentInChildren<SpriteRenderer>();
+        playerColliders = GetComponentsInChildren<Collider2D>();
+
+        if (characterSprite == null)
+        {
+            characterSprite = GetComponentInChildren<SpriteRenderer>();
+        }
 
         currentBombs = maxBombs;
+
+        Collider2D mainCollider = GetComponent<Collider2D>();
+
+        if (mainCollider != null)
+        {
+            standingColliderSize = mainCollider.bounds.size;
+            standingColliderOffset =
+                (Vector2)(mainCollider.bounds.center - transform.position);
+        }
     }
 
     private void Start()
     {
         UpdateBombUI();
+        UpdateSpriteDirection();
     }
 
+    // INPUT ENABLE / DISABLE
     private void OnEnable()
     {
         moveAction.action.Enable();
@@ -82,6 +114,12 @@ public class PlayerController : MonoBehaviour
 
         jumpAction.action.performed += OnJump;
         bombAction.action.performed += OnBomb;
+
+        if (detonateAction != null)
+        {
+            detonateAction.action.Enable();
+            detonateAction.action.performed += OnDetonate;
+        }
     }
 
     private void OnDisable()
@@ -92,31 +130,53 @@ public class PlayerController : MonoBehaviour
         moveAction.action.Disable();
         jumpAction.action.Disable();
         bombAction.action.Disable();
-    }
 
+        if (detonateAction != null)
+        {
+            detonateAction.action.performed -= OnDetonate;
+            detonateAction.action.Disable();
+        }
+
+        if (activeBomb != null)
+        {
+            activeBomb.Exploded -= OnBombExploded;
+        }
+    }
 
     // INPUT
-
     private void Update()
     {
+        if (stunned) return;
+
         moveInput = moveAction.action.ReadValue<Vector2>().x;
+
+        if (moveInput > 0.1f)
+        {
+            FacingDirection = 1;
+        }
+        else if (moveInput < -0.1f)
+        {
+            FacingDirection = -1;
+        }
+
+        UpdateSpriteDirection();
     }
 
-    private void OnJump(InputAction.CallbackContext context)
+    private void UpdateSpriteDirection()
     {
-        jumpRequested = true;
+        if (characterSprite != null)
+        {
+            characterSprite.flipX = spriteFacesRight
+                ? FacingDirection < 0
+                : FacingDirection > 0;
+        }
     }
-
-    private void OnBomb(InputAction.CallbackContext context)
-    {
-        PlaceBomb();
-    }
-
 
     // PHYSICS
-
     private void FixedUpdate()
     {
+        if (stunned) return;
+
         CheckGround();
         HandleAcceleration();
         HandleMovement();
@@ -132,9 +192,7 @@ public class PlayerController : MonoBehaviour
         ) != null;
     }
 
-
     // MOVEMENT
-
     private float CalculateAcceleration()
     {
         if (grounded)
@@ -165,8 +223,13 @@ public class PlayerController : MonoBehaviour
         );
     }
 
-
     // JUMPING
+    private void OnJump(InputAction.CallbackContext context)
+    {
+        if (stunned) return;
+
+        jumpRequested = true;
+    }
 
     private void HandleJump()
     {
@@ -181,63 +244,222 @@ public class PlayerController : MonoBehaviour
         jumpRequested = false;
     }
 
-
-    // BOMBS
-
-    private void PlaceBomb()
+    // BOMB INPUT
+    private void OnBomb(InputAction.CallbackContext context)
     {
-        if (currentBombs <= 0)
-        {
-            return;
-        }
+        if (stunned) return;
 
-        Instantiate(
+        ThrowBomb();
+    }
+
+    private void OnDetonate(InputAction.CallbackContext context)
+    {
+        if (stunned) return;
+
+        if (activeBomb != null)
+        {
+            activeBomb.Detonate();
+        }
+    }
+
+    // THROWING BOMBS
+    private void ThrowBomb()
+    {
+        if (activeBomb != null) return;
+        if (currentBombs <= 0) return;
+
+        float radians = throwAngle * Mathf.Deg2Rad;
+
+        Vector2 direction = new Vector2(
+            FacingDirection * Mathf.Cos(radians),
+            Mathf.Sin(radians)
+        );
+
+        GameObject instance = Instantiate(
             bombPrefab,
             bombSpawnPoint.position,
             Quaternion.identity
         );
 
-        currentBombs--;
+        Bomb bomb = instance.GetComponent<Bomb>();
 
+        if (bomb == null)
+        {
+            Debug.LogError("The Bomb prefab is missing its Bomb script.");
+            Destroy(instance);
+            return;
+        }
+
+        activeBomb = bomb;
+        activeBomb.Exploded += OnBombExploded;
+
+        bomb.Launch(
+            direction * throwForce,
+            -FacingDirection * throwSpin
+        );
+
+        currentBombs--;
         UpdateBombUI();
     }
 
+    // ACTIVE BOMB EVENT
+    private void OnBombExploded(Bomb bomb)
+    {
+        if (activeBomb == bomb)
+        {
+            activeBomb.Exploded -= OnBombExploded;
+            activeBomb = null;
+        }
+    }
 
     // BOMB INVENTORY
-
     public void RefillBombs()
     {
         currentBombs = maxBombs;
-
         UpdateBombUI();
     }
 
-
-    // USER INTERFACE
-
     private void UpdateBombUI()
     {
-        bombCounterText.text = "BOMBS: " + currentBombs;
+        if (bombCounterText != null)
+        {
+            bombCounterText.text = "BOMBS: " + currentBombs;
+        }
     }
 
-    private void SpawnTestRagdoll()
+    // RAGDOLL ACTIVATION
+    public void ReceiveExplosion(Vector2 explosionOrigin, Vector2 impulse)
     {
-        ShortstuffRagdoll ragdoll = Instantiate(
+        if (stunned) return;
+
+        stunned = true;
+
+        Vector2 previousVelocity = rb.linearVelocity;
+
+        activeRagdoll = Instantiate(
             ragdollPrefab,
             transform.position,
             Quaternion.identity
         );
 
-        ragdoll.Activate(
-            rb.linearVelocity,
-            new Vector2(5f, 10f),
-            transform.position + Vector3.left
+        activeRagdoll.Activate(
+            previousVelocity,
+            impulse,
+            explosionOrigin
         );
+
+        if (characterSprite != null)
+        {
+            characterSprite.enabled = false;
+        }
+
+        foreach (Collider2D col in playerColliders)
+        {
+            col.enabled = false;
+        }
+
+        rb.simulated = false;
+
+        moveInput = 0f;
+        jumpRequested = false;
+
+        StartCoroutine(RecoverWhenReady());
+    }
+
+    // RAGDOLL RECOVERY
+    
+    private IEnumerator RecoverWhenReady()
+    {
+        yield return new WaitForSeconds(minimumStunTime);
+
+        float elapsed = minimumStunTime;
+
+        while (activeRagdoll != null)
+        {
+            Vector2 torsoPosition = activeRagdoll.TorsoPosition;
+
+            bool nearGround = Physics2D.OverlapCircle(
+                torsoPosition + Vector2.down * 0.55f,
+                recoveryCheckRadius,
+                groundLayer
+            ) != null;
+
+            bool slowEnough = activeRagdoll.TorsoSpeed < 2f;
+
+            if (nearGround && (slowEnough || elapsed >= maximumStunTime))
+            {
+                Vector2 candidate =
+                    torsoPosition + Vector2.up * recoveryHeight;
+
+                Collider2D[] overlaps = Physics2D.OverlapBoxAll(
+                    candidate + standingColliderOffset,
+                    standingColliderSize,
+                    0f
+                );
+
+                bool blocked = false;
+
+                foreach (Collider2D col in overlaps)
+                {
+                    if (col.transform == activeRagdoll.transform ||
+                        col.transform.IsChildOf(activeRagdoll.transform))
+                    {
+                        continue;
+                    }
+
+                    if ((groundLayer.value & (1 << col.gameObject.layer)) != 0)
+                    {
+                        continue;
+                    }
+
+                    if (col.isTrigger) continue;
+
+                    blocked = true;
+                    break;
+                }
+
+                if (!blocked)
+                {
+                    FinishRecovery(candidate);
+                    yield break;
+                }
+            }
+
+            elapsed += 0.1f;
+            yield return new WaitForSeconds(0.1f);
+        }
     }
 
 
-    // GIZMOS
+    private void FinishRecovery(Vector2 position)
+    {
+        Destroy(activeRagdoll.gameObject);
+        activeRagdoll = null;
 
+        transform.position = position;
+
+        rb.simulated = true;
+        rb.linearVelocity = Vector2.zero;
+        rb.angularVelocity = 0f;
+
+        foreach (Collider2D col in playerColliders)
+        {
+            col.enabled = true;
+        }
+
+        if (characterSprite != null)
+        {
+            characterSprite.enabled = true;
+        }
+
+        currentSpeed = 0f;
+        moveInput = 0f;
+        jumpRequested = false;
+
+        stunned = false;
+    }
+
+    // GIZMOS
     private void OnDrawGizmosSelected()
     {
         if (groundCheck == null) return;

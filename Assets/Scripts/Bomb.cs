@@ -1,15 +1,12 @@
+using System;
 using System.Collections;
 using UnityEngine;
 
 public class Bomb : MonoBehaviour
 {
-    // REFERENCES
-
+    private Rigidbody2D rb;
     private SpriteRenderer spriteRenderer;
     private AudioSource audioSource;
-
-
-    // BOMB SETTINGS
 
     [Range(0.5f, 10f)]
     [SerializeField] private float fuseTime = 4f;
@@ -35,35 +32,46 @@ public class Bomb : MonoBehaviour
     [SerializeField] private AudioClip explosionSound;
 
     private Color originalColor;
+    private bool hasExploded;
 
-
-    // SETUP
+    public event Action<Bomb> Exploded;
 
     private void Awake()
     {
+        rb = GetComponent<Rigidbody2D>();
         spriteRenderer = GetComponent<SpriteRenderer>();
         audioSource = GetComponent<AudioSource>();
 
-        originalColor = spriteRenderer.color;
+        if (spriteRenderer != null)
+        {
+            originalColor = spriteRenderer.color;
+        }
     }
 
     private void Start()
     {
         StartCoroutine(FlashFuse());
-
-        Invoke(nameof(Explode), fuseTime);
+        Invoke(nameof(Detonate), fuseTime);
     }
 
+    // THROWING
+    public void Launch(Vector2 impulse, float spinDegreesPerSecond)
+    {
+        if (rb == null || hasExploded) return;
 
-    // FUSE
+        rb.AddForce(impulse, ForceMode2D.Impulse);
+        rb.angularVelocity = spinDegreesPerSecond;
+    }
 
+    // FUSE FLASHING
     private IEnumerator FlashFuse()
     {
         float elapsedTime = 0f;
 
-        while (elapsedTime < fuseTime)
+        while (elapsedTime < fuseTime && !hasExploded)
         {
             float progress = elapsedTime / fuseTime;
+
             float flashInterval = slowFlashInterval;
 
             if (progress >= 0.9f)
@@ -75,13 +83,22 @@ public class Bomb : MonoBehaviour
                 flashInterval = fastFlashInterval;
             }
 
-            spriteRenderer.color = flashColor;
+            if (spriteRenderer != null)
+            {
+                spriteRenderer.color = flashColor;
+            }
 
-            audioSource.PlayOneShot(fuseBeep);
+            if (audioSource != null && fuseBeep != null)
+            {
+                audioSource.PlayOneShot(fuseBeep);
+            }
 
             yield return new WaitForSeconds(flashInterval);
 
-            spriteRenderer.color = originalColor;
+            if (spriteRenderer != null)
+            {
+                spriteRenderer.color = originalColor;
+            }
 
             yield return new WaitForSeconds(flashInterval);
 
@@ -89,15 +106,31 @@ public class Bomb : MonoBehaviour
         }
     }
 
+    // MANUAL OR AUTOMATIC DETONATION
+    public void Detonate()
+    {
+        if (hasExploded) return;
+
+        hasExploded = true;
+
+        CancelInvoke(nameof(Detonate));
+        StopAllCoroutines();
+
+        Explode();
+    }
 
     // EXPLOSION
-
     private void Explode()
     {
-        AudioSource.PlayClipAtPoint(
-            explosionSound,
-            Camera.main.transform.position
-        );
+        Exploded?.Invoke(this);
+
+        if (explosionSound != null)
+        {
+            AudioSource.PlayClipAtPoint(
+                explosionSound,
+                transform.position
+            );
+        }
 
         Collider2D[] hits = Physics2D.OverlapCircleAll(
             transform.position,
@@ -106,8 +139,6 @@ public class Bomb : MonoBehaviour
 
         foreach (Collider2D hit in hits)
         {
-            // CHECK FOR DESTRUCTIBLE OBJECTS
-
             Destructible destructible = hit.GetComponent<Destructible>();
 
             if (destructible != null)
@@ -115,24 +146,13 @@ public class Bomb : MonoBehaviour
                 destructible.DestroyObject();
             }
 
-
-            // APPLY EXPLOSION FORCE
-
             Rigidbody2D targetRb = hit.attachedRigidbody;
 
-            if (targetRb == null)
-            {
-                continue;
-            }
+            if (targetRb == null) continue;
+            if (targetRb.bodyType != RigidbodyType2D.Dynamic) continue;
 
-            if (targetRb.bodyType != RigidbodyType2D.Dynamic)
-            {
-                continue;
-            }
-
-            // Calculate explosion direction
-            Vector2 direction = targetRB.worldCenterOfMass -
-                (Vector2)transform.position;
+            Vector2 direction =
+                targetRb.worldCenterOfMass - (Vector2)transform.position;
 
             if (direction.sqrMagnitude < 0.0001f)
             {
@@ -141,8 +161,8 @@ public class Bomb : MonoBehaviour
 
             Vector2 impulse = direction.normalized * explosionForce;
 
-            // Check whether this Rigidbody2D belongs to the player
-            PlayerController player = targetRB.GetComponent<PlayerController>();
+            PlayerController player =
+                targetRb.GetComponent<PlayerController>();
 
             if (player != null)
             {
@@ -150,17 +170,14 @@ public class Bomb : MonoBehaviour
             }
             else
             {
-                // Ordinary physics objects still receive an impulse
-                targetRB.AddForce(impulse, ForceMode2D.Impulse);
+                targetRb.AddForce(impulse, ForceMode2D.Impulse);
             }
         }
 
         Destroy(gameObject);
     }
 
-
     // GIZMOS
-
     private void OnDrawGizmosSelected()
     {
         Gizmos.color = Color.yellow;
